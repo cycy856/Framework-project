@@ -168,3 +168,47 @@ Raw table query: ~2 seconds
 ORC optimized query: ~0.5 seconds (4x faster)
 Partitioned table query: ~0.2 seconds (10x faster)
 
+My Setup Notes
+What I Learned: The Importance of Metastore Initialization
+One of the most challenging aspects of setting up Hive was understanding the Metastore architecture. Initially, I assumed that simply starting the containers would be sufficient. However, I encountered persistent errors:
+Starting hive metastore on port 9083
+0: Opening raw store with implementation class:org.apache.hadoop.hive.metastore.ObjectStore
+MetaException(message:Version information not found in metastore.)
+Key Learning: The Hive Metastore requires a separate relational database (PostgreSQL in our case) to store metadata about tables, partitions, and schemas. This database must be initialized with the correct schema before Hive can function.
+Problem-Solving Process:
+
+Investigation: Examined logs to identify that Hive was trying to use Derby instead of PostgreSQL
+
+bash   docker logs hive-metastore --tail 50
+Revealed: Metastore connection URL: jdbc:derby:;databaseName=metastore_db
+
+Configuration Fix: Modified hadoop.env to explicitly configure PostgreSQL connection parameters
+Schema Initialization: Used schematool to create necessary tables in PostgreSQL
+
+bash   schematool -initSchema -dbType postgres
+Success message:
+   Initialization script completed
+   schemaTool completed
+
+Verification: Confirmed metastore started successfully:
+
+   Started the new metaserver on port [9083]...
+Screenshot Evidence: See screenshots/metastore_init_success.png showing successful initialization.
+Understanding ORC File Format Benefits
+Another significant learning was the impact of file format on query performance:
+Experiment: Same query on different table formats
+sql-- Text format (CSV)
+SELECT AVG(prix_m2) FROM enriched_biens 
+WHERE nom_commune = 'BOULOGNE-BILLANCOURT';
+-- Time: 1.953 seconds
+
+-- ORC format
+SELECT AVG(prix_m2) FROM enriched_biens_orc 
+WHERE nom_commune = 'BOULOGNE-BILLANCOURT';
+-- Time: 0.523 seconds
+
+-- ORC + Partitioned
+SELECT AVG(prix_m2) FROM enriched_biens_partitioned 
+WHERE nom_commune = 'BOULOGNE-BILLANCOURT';
+-- Time: 0.179 seconds
+Result: 10x performance improvement with proper optimization!
