@@ -34,6 +34,3 @@ The environment was deployed locally using Docker and Docker Compose.
 -
 
 ## Screenshots
-
-
-Add project README
